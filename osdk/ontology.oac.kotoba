@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-tuv
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.tuvmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-tuv")
+  (:iri-base "https://itonami.cloud/ns/tuv-market-entry-compliance#")
+
+  (class :tuv-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/phaseId)
+    (:required [:tuv-market-entry-compliance/phaseId :tuv-market-entry-compliance/phaseName :tuv-market-entry-compliance/sequenceOrder :tuv-market-entry-compliance/isTerminal :tuv-market-entry-compliance/enteredAt :tuv-market-entry-compliance/registryEntryId])
+    (:invariant "A MarketEntryPhase with isTerminal=true must have all associated GovernorCheck instances with lastEvaluatedAt set to a non-null timestamp.")
+    (:meaning "Enforces that all six governor checks for TUV are evaluated before any market-entry phase can reach a terminal state."))
+
+  (class :tuv-market-entry-compliance/GovernorCheck
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/checkId)
+    (:required [:tuv-market-entry-compliance/checkId :tuv-market-entry-compliance/checkName :tuv-market-entry-compliance/regulatoryReference :tuv-market-entry-compliance/isBlocking :tuv-market-entry-compliance/lastEvaluatedAt :tuv-market-entry-compliance/phaseId :tuv-market-entry-compliance/dossierId])
+    (:invariant "An AuditLedgerRecord with isImmutable=true must have a non-null payloadHash, and no action may modify its payloadHash or recordedAt fields.")
+    (:meaning "Guarantees that the append-only audit ledger maintains tamper-evident integrity."))
+
+  (class :tuv-market-entry-compliance/RegulatoryRegistryEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/registryEntryId)
+    (:required [:tuv-market-entry-compliance/registryEntryId :tuv-market-entry-compliance/entityName :tuv-market-entry-compliance/registrationNumber :tuv-market-entry-compliance/isActive :tuv-market-entry-compliance/registeredAt])
+    (:invariant "A JurisdictionDossier with iso3166Code='TUV' must have governorCheckCount equal to 6, reflecting the reduced check count versus the AGO refe")
+    (:meaning "Encodes the intentional conservatism of the TUV jurisdiction dossier relative to sibling jurisdictions."))
+
+  (class :tuv-market-entry-compliance/AuditLedgerRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/ledgerRecordId)
+    (:required [:tuv-market-entry-compliance/ledgerRecordId :tuv-market-entry-compliance/eventType :tuv-market-entry-compliance/payloadHash :tuv-market-entry-compliance/isImmutable :tuv-market-entry-compliance/recordedAt :tuv-market-entry-compliance/phaseId])
+    (:invariant "A MarketEntryAdvisorResponse with requiresHumanReview=true must not be linked to any RegulatoryRegistryEntry action that advances a phase wi")
+    (:meaning "Ensures that high-risk advisory responses are not acted upon without human oversight."))
+
+  (class :tuv-market-entry-compliance/JurisdictionDossier
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/dossierId)
+    (:required [:tuv-market-entry-compliance/dossierId :tuv-market-entry-compliance/iso3166Code :tuv-market-entry-compliance/jurisdictionName :tuv-market-entry-compliance/governorCheckCount :tuv-market-entry-compliance/dossierVerifiedAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "The verified regulatory dossier for a jurisdiction (TUV), sourced from official government domains and WIPO Lex, as defined in facts.cljk."))
+
+  (class :tuv-market-entry-compliance/MarketEntryAdvisorResponse
+    (:extends [:kotoba/Resource])
+    (:implements [:tuv-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :tuv-market-entry-compliance/advisorResponseId)
+    (:required [:tuv-market-entry-compliance/advisorResponseId :tuv-market-entry-compliance/advisoryText :tuv-market-entry-compliance/confidenceScore :tuv-market-entry-compliance/requiresHumanReview :tuv-market-entry-compliance/generatedAt :tuv-market-entry-compliance/registryEntryId])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A response from the MarketEntry-LLM mock advisor (marketentryllm.cljk) providing guidance on compliance requirements for a given market-entry scenario."))
+
+  (relation :tuv-market-entry-compliance/phaseContainsGovernorCheck
+    (:from :tuv-market-entry-compliance/MarketEntryPhase)
+    (:to :tuv-market-entry-compliance/GovernorCheck)
+    (:foreign-key :tuv-market-entry-compliance/phaseId))
+
+  (relation :tuv-market-entry-compliance/registryEntryTriggersPhase
+    (:from :tuv-market-entry-compliance/RegulatoryRegistryEntry)
+    (:to :tuv-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :tuv-market-entry-compliance/registryEntryId))
+
+  (relation :tuv-market-entry-compliance/phaseProducesAuditRecord
+    (:from :tuv-market-entry-compliance/MarketEntryPhase)
+    (:to :tuv-market-entry-compliance/AuditLedgerRecord)
+    (:foreign-key :tuv-market-entry-compliance/phaseId))
+
+  (relation :tuv-market-entry-compliance/dossierDefinesGovernorChecks
+    (:from :tuv-market-entry-compliance/JurisdictionDossier)
+    (:to :tuv-market-entry-compliance/GovernorCheck)
+    (:foreign-key :tuv-market-entry-compliance/dossierId))
+
+  (relation :tuv-market-entry-compliance/registryEntryRequestsAdvisor
+    (:from :tuv-market-entry-compliance/RegulatoryRegistryEntry)
+    (:to :tuv-market-entry-compliance/MarketEntryAdvisorResponse)
+    (:foreign-key :tuv-market-entry-compliance/registryEntryId))
+
+  (action :tuv-market-entry-compliance/advance-market-entry-phase
+    (:target :tuv-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions a market-entry phase to the next phase in the state graph, appending the transition to the audit ledger."))
+
+  (action :tuv-market-entry-compliance/evaluate-governor-check
+    (:target :tuv-market-entry-compliance/GovernorCheck)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Runs a single governor compliance check against the current state of a registry entry and records the result."))
+
+  (action :tuv-market-entry-compliance/register-market-entry-entity
+    (:target :tuv-market-entry-compliance/RegulatoryRegistryEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new regulatory registry entry for a business entity seeking market entry in Tuvalu."))
+
+  (action :tuv-market-entry-compliance/append-audit-ledger-record
+    (:target :tuv-market-entry-compliance/AuditLedgerRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends a new immutable record to the append-only audit ledger, ensuring tamper-evident compliance history."))
+
+  (action :tuv-market-entry-compliance/verify-jurisdiction-dossier
+    (:target :tuv-market-entry-compliance/JurisdictionDossier)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Re-verifies the jurisdiction dossier against official government sources (finance.gov.tv, tuvalu-legislation.tv) and updates the verification timestamp."))
+
+)
